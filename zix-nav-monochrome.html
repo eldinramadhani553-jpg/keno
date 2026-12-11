@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ZIX Nav Monochrome</title>
+<style>
+  :root{
+    --black:#080808;--black2:#151515;--gray-d:#242424;--gray:#666666;--gray-l:#A0A0A0;--white:#FFFFFF;
+    --dock-w:min(780px, calc(100vw - 32px));
+    --dock-h:76px;
+    --tg:46px;
+    --nb:38px;
+    --gap:6px;
+    --gi:8px;
+    --pad:14px;
+    --icon:30px;
+    --r-dock:34px;
+    --r-btn:22px;
+    --ease:cubic-bezier(.22,1,.36,1);
+    --spring:cubic-bezier(.34,1.56,.64,1);
+    --glide:cubic-bezier(.3,1.25,.5,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;background:transparent}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    color:var(--white);overflow:hidden;
+    user-select:none;-webkit-user-select:none;
+  }
+
+  .dock-wrap{
+    position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));
+    display:flex;justify-content:flex-start;
+    padding-left:calc(14px + env(safe-area-inset-left));
+    padding-right:calc(14px + env(safe-area-inset-right));
+    pointer-events:none;z-index:50;
+  }
+
+  /* Dua dock terpisah (mini & penuh). Berpindah hanya lewat transform + opacity. */
+  .stage{position:relative;width:var(--dock-w);height:var(--dock-h);pointer-events:none}
+
+  .shell{
+    position:absolute;left:0;bottom:0;height:var(--dock-h);
+    display:flex;align-items:center;
+    padding:0 var(--pad);
+    border-radius:var(--r-dock);
+    background:rgba(21,21,21,.94);
+    border:1px solid rgba(160,160,160,.22);
+    box-shadow:0 6px 14px rgba(0,0,0,.45),0 0 10px rgba(255,255,255,.04),inset 0 1px 0 rgba(255,255,255,.07);
+    pointer-events:auto;transform-origin:0 50%;
+  }
+
+  /* ===== MINI ===== */
+  .mini{
+    width:calc(var(--tg) + var(--nb) * 2 + var(--gap) * 2 + var(--pad) * 2);
+    justify-content:center;
+    transition:opacity .25s ease-out .08s, transform .45s var(--spring) .08s;
+  }
+  /* ===== PENUH ===== */
+  .dock{
+    width:var(--dock-w);justify-content:space-between;
+    transition:opacity .22s ease-out, transform .4s var(--ease), visibility 0s;
+  }
+  .stage[data-state="mini"] .dock{
+    opacity:0;visibility:hidden;pointer-events:none;
+    transform:translate3d(0,6px,0) scale(.24,.88);
+    transition:opacity .16s ease-out, transform .3s var(--ease), visibility 0s .3s;
+  }
+  .stage[data-state="full"] .mini{
+    opacity:0;visibility:hidden;pointer-events:none;
+    transform:scale(.8);
+    transition:opacity .14s ease-out, transform .25s var(--ease), visibility 0s .25s;
+  }
+
+  /* ===== CAROUSEL ===== */
+  .items{
+    position:relative;z-index:1;
+    display:flex;align-items:flex-end;gap:var(--gi);
+    flex:1 1 auto;min-width:0;
+    height:calc(100% + 20px);margin-top:-20px;margin-right:8px;padding-bottom:8px;
+    overflow-x:auto;overflow-y:hidden;
+    scroll-snap-type:x mandatory;
+    overscroll-behavior-x:contain;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch;
+    pointer-events:none;
+  }
+  .items::-webkit-scrollbar{display:none}
+  .items::before{
+    content:"";flex:0 0 calc((100% - 6 * var(--gi)) / 12);
+    scroll-snap-align:start;
+  }
+  .items.dragging{scroll-snap-type:none;cursor:grabbing}
+
+  /* ===== TOMBOL BULAT (buka / kecilkan / panah) ===== */
+  .rbtn{
+    flex:0 0 auto;border-radius:50%;cursor:pointer;position:relative;z-index:1;
+    display:grid;place-items:center;
+    color:var(--white);
+    background:var(--gray-d);
+    border:1px solid rgba(160,160,160,.35);
+    transition:transform .3s var(--spring), background-color .2s ease-out;
+  }
+  .rbtn svg{display:block}
+  .rbtn:active{transform:scale(.86);background:var(--gray)}
+  .rbtn:focus-visible,.btn:focus-visible{outline:2px solid var(--white);outline-offset:2px}
+  .tgl{width:var(--tg);height:var(--tg)}
+  .tgl svg{width:56%;height:56%}
+  .navb{width:var(--nb);height:var(--nb);color:var(--gray-l)}
+  .navb svg{width:50%;height:50%}
+  .navb.prev{margin-right:var(--gap)}
+  .navb.next{margin-left:var(--gap)}
+  .mini .tgl{margin:0;background:var(--white);color:var(--black);border-color:var(--white)}
+  .mini .tgl:active{background:var(--gray-l)}
+  .mini .tgl::after{
+    content:"";position:absolute;inset:-1px;border-radius:50%;pointer-events:none;
+    border:1.5px solid rgba(255,255,255,.6);opacity:0;
+    animation:ping 2.2s ease-out 1s 3;
+  }
+  @keyframes ping{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(1.55)}}
+
+  /* ===== INDICATOR ===== */
+  .indicator{
+    position:absolute;top:0;left:0;width:60px;height:60px;border-radius:calc(var(--r-btn) + 3px);
+    pointer-events:none;z-index:2;
+    border:1.5px solid rgba(255,255,255,.7);
+    transform:translateY(-13px);
+    transition:transform .42s var(--glide), width .3s var(--ease), height .3s var(--ease), opacity .2s ease-out;
+    opacity:0;
+  }
+  .indicator.on{opacity:1}
+  .indicator.snap{transition:none}
+  .indicator::after{
+    content:"";position:absolute;inset:-1px;border-radius:inherit;
+    border:1.5px solid var(--white);opacity:0;
+  }
+  .indicator.pulse::after{animation:pulse .55s ease-out}
+  @keyframes pulse{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(1.18,1.3)}}
+
+  /* ===== BUTTON ===== */
+  .btn{
+    --cut:#1d1d1d;
+    position:relative;flex:0 0 calc((100% - 6 * var(--gi)) / 6);min-width:0;
+    height:calc(var(--dock-h) - 18px);
+    scroll-snap-align:start;pointer-events:auto;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+    color:inherit;font-family:inherit;cursor:pointer;
+    background-color:var(--gray-d);
+    border:1px solid rgba(160,160,160,.18);
+    border-radius:var(--r-btn);
+    transition:transform .45s var(--spring), background-color .25s ease-out, border-color .25s ease-out, box-shadow .25s ease-out;
+  }
+  .cut{fill:var(--cut)}
+
+  .ico{width:var(--icon);height:var(--icon);color:var(--gray-l);transition:color .25s ease-out, transform .35s var(--spring)}
+  .ico svg{width:100%;height:100%;display:block;overflow:visible}
+  .lbl{
+    display:block;max-width:100%;overflow:hidden;
+    font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--gray-l);
+    white-space:nowrap;transition:color .25s ease-out;
+  }
+
+  .btn.active{
+    --cut:#fff;
+    transform:translateY(-10px);
+    background-color:var(--white);
+    border-color:var(--white);
+    box-shadow:0 8px 14px -8px rgba(255,255,255,.28);
+  }
+  .btn.active .ico{color:var(--black);transform:scale(1.08)}
+  .btn.active .lbl{color:var(--black)}
+  .btn:active{transform:scale(.94)}
+  .btn.active:active{transform:translateY(-6px) scale(.95)}
+
+  /* Info: pudar selama carousel belum digeser */
+  .items:not(.at-end) .btn[data-id="info"]:not(.active){
+    background-color:rgba(36,36,36,.45);border-color:rgba(160,160,160,.08);
+  }
+  .items:not(.at-end) .btn[data-id="info"]:not(.active) .ico{color:var(--gray)}
+  .items:not(.at-end) .btn[data-id="info"]:not(.active) .lbl{color:var(--gray)}
+
+  @media (hover:hover){
+    .rbtn:hover{transform:scale(1.07)}
+    .rbtn:active{transform:scale(.86)}
+    .btn:not(.active):hover{transform:translateY(-3px);border-color:rgba(160,160,160,.45)}
+    .btn:not(.active):hover .ico{color:var(--white);transform:scale(1.1)}
+    .btn:not(.active):hover .lbl{color:var(--white)}
+    .btn:not(.active):active{transform:scale(.94)}
+    .btn[data-id="settings"]:hover .ico svg{transform:rotate(90deg)}
+    .btn[data-id="settings"] .ico svg{transition:transform .6s var(--ease)}
+  }
+
+  .stage.pop .btn{animation:rise .42s var(--ease) calc(var(--d, 0) * 45ms) backwards}
+  .stage.pop .btn.active{animation:pop .6s var(--spring) .04s backwards}
+  @keyframes rise{from{transform:translate3d(0,14px,0) scale(.9)}}
+  @keyframes pop{from{transform:translate3d(0,22px,0) scale(.75)}}
+
+  /* label sekilas di atas dock saat pindah lewat panah */
+  .peek{
+    position:absolute;left:50%;bottom:calc(100% + 10px);z-index:3;pointer-events:none;
+    display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;
+    font-size:11px;font-weight:700;letter-spacing:.12em;white-space:nowrap;color:var(--white);
+    background:var(--black2);border:1px solid rgba(160,160,160,.3);
+    opacity:0;transform:translate3d(-50%,6px,0) scale(.9);
+  }
+  .peek.on{animation:peek 1.4s var(--ease) both}
+  .pdot{width:8px;height:8px;border-radius:50%;background:var(--white)}
+  @keyframes peek{
+    0%{opacity:0;transform:translate3d(-50%,6px,0) scale(.9)}
+    14%{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
+    78%{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
+    100%{opacity:0;transform:translate3d(-50%,-4px,0) scale(.96)}
+  }
+
+  /* ===== RESPONSIVE ===== */
+  @media (orientation:landscape) and (max-height:520px){
+    :root{--dock-h:62px;--icon:24px;--tg:40px;--nb:34px;--dock-w:min(720px, calc(100vw - 40px));--r-dock:28px;--r-btn:18px}
+    .dock-wrap{bottom:calc(8px + env(safe-area-inset-bottom))}
+    .btn{flex-direction:row;gap:8px}
+    .lbl{font-size:9.5px;letter-spacing:.08em}
+  }
+  @media (max-width:700px) and (orientation:landscape) and (max-height:520px){
+    .btn{gap:6px}
+    .lbl{font-size:8.5px;letter-spacing:.04em}
+  }
+  @media (max-width:600px) and (max-height:520px){
+    :root{--icon:18px;--gi:4px}
+    .btn{flex-direction:column;gap:2px}
+    .lbl{font-size:7.5px;letter-spacing:0;line-height:1}
+  }
+  @media (max-width:360px) and (max-height:520px){
+    :root{--icon:16px}
+    .lbl{font-size:6.5px}
+  }
+  @media (max-width:600px) and (orientation:portrait){
+    :root{--dock-h:68px;--icon:22px;--tg:38px;--nb:32px;--pad:8px;--gi:3px;--r-dock:30px;--r-btn:18px}
+    .btn{gap:4px}
+    .lbl{font-size:7.5px;letter-spacing:0}
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    .mini .tgl::after{animation:none}
+    *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;transition-delay:0s!important}
+  }
+</style>
+</head>
+<body>
+
+<div class="dock-wrap">
+  <div class="stage" id="stage" data-state="mini">
+
+    <!-- ===== MINI: panah kiri | buka | panah kanan ===== -->
+    <nav class="shell mini" id="mini" aria-label="Navigasi ZIX (ringkas)">
+      <div class="peek" id="peek" aria-hidden="true"><i class="pdot" id="peekDot"></i><span id="peekTxt"></span></div>
+
+      <button class="rbtn navb prev" id="prev" type="button" aria-label="Menu sebelumnya">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <button class="rbtn tgl" id="open" type="button" aria-label="Tampilkan navigasi" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+      </button>
+      <button class="rbtn navb next" id="next" type="button" aria-label="Menu berikutnya">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+    </nav>
+
+    <!-- ===== PENUH ===== -->
+    <nav class="shell dock" id="dock" aria-label="Navigasi ZIX">
+
+      <div class="items" id="items">
+        <div class="indicator" id="indicator"></div>
+
+        <button class="btn" data-id="add" type="button" aria-label="Add Game">
+          <span class="ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6.5 8h11a4.5 4.5 0 0 1 4.4 5.4l-.7 3.4a2.4 2.4 0 0 1-4.1 1.2L15.3 16H8.7l-1.8 2a2.4 2.4 0 0 1-4.1-1.2l-.7-3.4A4.5 4.5 0 0 1 6.5 8z"/>
+              <path d="M8 10.8v3.4M6.3 12.5h3.4"/>
+              <circle cx="15.6" cy="11.6" r=".6" fill="currentColor"/>
+              <circle cx="17.6" cy="13.4" r=".6" fill="currentColor"/>
+              <circle cx="19" cy="4" r="3.2" class="cut" stroke="none"/>
+              <path d="M19 2.6v2.8M17.6 4h2.8"/>
+            </svg>
+          </span>
+          <span class="lbl">ADD GAME</span>
+        </button>
+
+        <button class="btn" data-id="cursor" type="button" aria-label="Cursor">
+          <span class="ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 3.5l13.5 6.2-6 1.9-2 6.2z" fill="currentColor" fill-opacity=".18"/>
+              <path d="M13.2 13.6l4.6 4.8"/>
+              <path d="M2.5 8.5V6M6 2.5H8.5" opacity=".55"/>
+            </svg>
+          </span>
+          <span class="lbl">CURSOR</span>
+        </button>
+
+        <button class="btn active" data-id="home" type="button" aria-label="Home">
+          <span class="ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2.5l8.5 4.9v9.2L12 21.5l-8.5-4.9V7.4z" fill="currentColor" fill-opacity=".12"/>
+              <path d="M8 8.5h8L8 15.5h8" stroke-width="2"/>
+            </svg>
+          </span>
+          <span class="lbl">HOME</span>
+        </button>
+
+        <button class="btn" data-id="system" type="button" aria-label="System">
+          <span class="ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="5" r="2.6"/>
+              <path d="M12 7.6V21"/>
+              <path d="M8.5 11.5h7"/>
+              <path d="M4.5 13.5a7.5 7.5 0 0 0 15 0"/>
+              <path d="M4.5 13.5l-1.5 1.8M19.5 13.5l1.5 1.8"/>
+            </svg>
+          </span>
+          <span class="lbl">SYSTEM</span>
+        </button>
+
+        <button class="btn" data-id="settings" type="button" aria-label="Settings">
+          <span class="ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" transform="translate(1.2 1.2) scale(.9)"/>
+            </svg>
+          </span>
+          <span class="lbl">SETTINGS</span>
+        </button>
+
+        <button class="btn" data-id="info" type="button" aria-label="Info">
+          <span class="ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".12"/>
+              <path d="M12 11v5.2"/>
+              <circle cx="12" cy="7.9" r=".9" fill="currentColor" stroke="none"/>
+            </svg>
+          </span>
+          <span class="lbl">INFO</span>
+        </button>
+      </div>
+
+      <button class="rbtn tgl" id="close" type="button" aria-label="Kecilkan navigasi" aria-expanded="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </nav>
+  </div>
+</div>
+
+<script>
+(function(){
+  var stage = document.getElementById('stage');
+  var items = document.getElementById('items');
+  var indicator = document.getElementById('indicator');
+  var peekEl = document.getElementById('peek');
+  var peekDot = document.getElementById('peekDot');
+  var peekTxt = document.getElementById('peekTxt');
+  var btnOpen = document.getElementById('open');
+  var btnClose = document.getElementById('close');
+  var buttons = Array.prototype.slice.call(items.querySelectorAll('.btn'));
+  var activeButton = items.querySelector('.btn.active');
+  var indicatorFrame = 0, scrollFrame = 0, popTimer = 0;
+  var drag = null, moved = false;
+
+  /* ---------- indicator ---------- */
+  function moveIndicator(){
+    indicatorFrame = 0;
+    var a = activeButton;
+    if(!a) return;
+    indicator.style.transform = 'translate3d(' + (a.offsetLeft - 3) + 'px,' + (a.offsetTop - 13) + 'px,0)';
+    indicator.style.width = (a.offsetWidth + 6) + 'px';
+    indicator.style.height = (a.offsetHeight + 6) + 'px';
+    indicator.classList.add('on');
+  }
+  function requestIndicatorUpdate(){
+    if(indicatorFrame) return;
+    indicatorFrame = window.requestAnimationFrame ? window.requestAnimationFrame(moveIndicator) : setTimeout(moveIndicator, 16);
+  }
+  function snapIndicator(){
+    indicator.classList.add('snap');
+    moveIndicator();
+    void indicator.offsetWidth;
+    indicator.classList.remove('snap');
+  }
+  function pulse(){
+    indicator.classList.remove('pulse');
+    void indicator.offsetWidth;
+    indicator.classList.add('pulse');
+  }
+
+  /* ---------- carousel ---------- */
+  function maxScroll(){ return Math.max(0, items.scrollWidth - items.clientWidth); }
+  function updateEnd(){
+    scrollFrame = 0;
+    var max = maxScroll();
+    items.classList.toggle('at-end', max > 0 && items.scrollLeft > max * 0.5);
+  }
+  items.addEventListener('scroll', function(){
+    if(scrollFrame) return;
+    scrollFrame = window.requestAnimationFrame ? window.requestAnimationFrame(updateEnd) : setTimeout(updateEnd, 16);
+  }, {passive:true});
+
+  /* Home -> tengah, Info -> geser ke ujung, lainnya -> geser hanya jika belum terlihat penuh */
+  function revealActive(smooth){
+    var a = activeButton;
+    if(!a) return;
+    var id = a.getAttribute('data-id');
+    var max = maxScroll();
+    var target = null;
+    if(id === 'info') target = max;
+    else if(id === 'home') target = 0;
+    else {
+      var l = a.offsetLeft, r = l + a.offsetWidth, s = items.scrollLeft;
+      if(l < s + 2 || r > s + items.clientWidth - 2) target = 0;
+    }
+    if(target !== null && Math.abs(target - items.scrollLeft) > 1){
+      try { items.scrollTo({left:target, behavior: smooth ? 'smooth' : 'auto'}); }
+      catch(_){ items.scrollLeft = target; }
+    }
+  }
+
+  /* geser dengan mouse (desktop); di HP sudah native lewat sentuhan */
+  items.addEventListener('pointerdown', function(e){
+    if(e.pointerType !== 'mouse' || e.button !== 0) return;
+    drag = {x:e.clientX, s:items.scrollLeft};
+    moved = false;
+  });
+  window.addEventListener('pointermove', function(e){
+    if(!drag) return;
+    var dx = e.clientX - drag.x;
+    if(!moved && Math.abs(dx) > 5){ moved = true; items.classList.add('dragging'); }
+    if(moved) items.scrollLeft = drag.s - dx;
+  });
+  window.addEventListener('pointerup', function(){
+    if(!drag) return;
+    drag = null;
+    items.classList.remove('dragging');
+    if(moved){
+      var max = maxScroll();
+      try { items.scrollTo({left: items.scrollLeft > max / 2 ? max : 0, behavior:'smooth'}); } catch(_){}
+    }
+  });
+
+  /* ---------- aktif / navigasi ---------- */
+  function setActive(btn){
+    buttons.forEach(function(b){ b.classList.toggle('active', b === btn); });
+    activeButton = btn;
+    requestIndicatorUpdate();
+    pulse();
+    revealActive(true);
+  }
+  function notify(btn){
+    try { if (window.AndroidNav && typeof window.AndroidNav.navigate === 'function') window.AndroidNav.navigate(btn.getAttribute('data-id')); } catch (_) {}
+    if(navigator.vibrate){ try{ navigator.vibrate(8); }catch(_){} }
+  }
+  function peek(btn){
+    peekTxt.textContent = btn.querySelector('.lbl').textContent;
+    peekEl.classList.remove('on');
+    void peekEl.offsetWidth;
+    peekEl.classList.add('on');
+  }
+
+  items.addEventListener('click', function(e){
+    if(moved){ moved = false; return; }
+    var b = e.target.closest('.btn');
+    if(!b || !items.contains(b)) return;
+    setActive(b);
+    notify(b);
+  });
+
+  function step(dir){
+    var i = buttons.indexOf(activeButton);
+    var n = buttons[(i + dir + buttons.length) % buttons.length];
+    setActive(n);
+    notify(n);
+    peek(n);
+  }
+  document.getElementById('prev').addEventListener('click', function(){ step(-1); });
+  document.getElementById('next').addEventListener('click', function(){ step(1); });
+
+  /* ---------- buka / kecilkan ---------- */
+  function setState(full){
+    stage.setAttribute('data-state', full ? 'full' : 'mini');
+    btnOpen.setAttribute('aria-expanded', String(full));
+    btnClose.setAttribute('aria-expanded', String(full));
+    peekEl.classList.remove('on');
+    clearTimeout(popTimer);
+    stage.classList.remove('pop');
+    if(full){
+      var ai = buttons.indexOf(activeButton);
+      buttons.forEach(function(b, i){ b.style.setProperty('--d', Math.abs(i - ai)); });
+      revealActive(false);
+      snapIndicator();
+      updateEnd();
+      void stage.offsetWidth;
+      stage.classList.add('pop');
+      popTimer = setTimeout(function(){ stage.classList.remove('pop'); }, 900);
+    }
+  }
+  btnOpen.addEventListener('click', function(){ setState(true); });
+  btnClose.addEventListener('click', function(){ setState(false); });
+
+  function relayout(){ requestIndicatorUpdate(); updateEnd(); }
+  window.addEventListener('resize', relayout);
+  window.addEventListener('orientationchange', function(){ setTimeout(relayout, 250); });
+  window.addEventListener('load', function(){ snapIndicator(); updateEnd(); });
+  if(activeButton){
+    snapIndicator();
+  }
+})();
+</script>
+</body>
+</html>
